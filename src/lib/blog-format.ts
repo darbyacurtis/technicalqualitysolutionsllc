@@ -10,3 +10,21 @@ export function slugify(title: string): string {
 export function toParagraphs(body: string): string[] {
   return body.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
 }
+
+export type BodyBlock =
+  | { type: "paragraph"; text: string }
+  | { type: "image"; alt: string; url: string }
+  | { type: "video"; alt: string; url: string };
+
+const IMAGE_RE = /^!\[([^\]]*)\]\(([^)\s]+)\)$/;
+const VIDEO_RE = /^\[video(?::([^\]]*))?\]\(([^)\s]+)\)$/;
+
+export function parseBodyBlocks(body: string): BodyBlock[] {
+  return toParagraphs(body).map((chunk) => {
+    const img = chunk.match(IMAGE_RE);
+    if (img?.[2]) return { type: "image", alt: (img[1] ?? "").trim(), url: img[2] };
+    const vid = chunk.match(VIDEO_RE);
+    if (vid?.[2]) return { type: "video", alt: (vid[1] ?? "").trim(), url: vid[2] };
+    return { type: "paragraph", text: chunk };
+  });
+}

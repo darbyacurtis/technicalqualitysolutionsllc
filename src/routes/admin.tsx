@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import type { Session } from "@supabase/supabase-js";
+import { ImagePlus } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Nav, Footer } from "@/components/site-chrome";
 import { slugify, formatDate } from "@/lib/blog-format";
@@ -22,6 +23,7 @@ export const Route = createFileRoute("/admin")({
 });
 
 type Post = { id: string; slug: string; title: string; excerpt: string; body: string; published: boolean; published_at: string | null };
+type AdminRequest = { id: string; user_id: string; email: string; status: string; created_at: string };
 const empty = { id: "", slug: "", title: "", excerpt: "", body: "", published: false, published_at: null } as Post;
 const input = "w-full rounded-lg border border-input bg-background px-3 py-2 text-sm";
 const btn = "rounded-full bg-primary px-5 py-2 text-sm font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50";
@@ -47,13 +49,48 @@ function AdminPage() {
       <Nav />
       <main className="mx-auto max-w-4xl px-6 py-16">
         {!ready ? null : !session ? <SignIn /> : !isAdmin ? (
-          <div className="text-center">
-            <p className="text-muted-foreground">This account doesn't have permission to write articles.</p>
-            <button className="mt-4 underline" onClick={() => supabase.auth.signOut()}>Sign out</button>
-          </div>
+          <PendingAccess userId={session.user.id} email={session.user.email ?? ""} />
         ) : <Editor email={session.user.email ?? ""} />}
       </main>
       <Footer />
+    </div>
+  );
+}
+
+function PendingAccess({ userId, email }: { userId: string; email: string }) {
+  const [req, setReq] = useState<AdminRequest | null>(null);
+  const [loaded, setLoaded] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState("");
+
+  useEffect(() => {
+    supabase.from("admin_requests").select("id, user_id, email, status, created_at").eq("user_id", userId).maybeSingle()
+      .then(({ data }) => { setReq((data as AdminRequest | null) ?? null); setLoaded(true); });
+  }, [userId]);
+
+  async function submitRequest() {
+    setBusy(true); setMsg("");
+    const { data, error } = await supabase.from("admin_requests").insert({ user_id: userId, email, status: "pending" }).select("id, user_id, email, status, created_at").single();
+    setBusy(false);
+    if (error) { setMsg(error.message); return; }
+    setReq(data as AdminRequest);
+  }
+
+  return (
+    <div className="mx-auto max-w-md space-y-4 rounded-2xl border border-border bg-card p-8 text-center">
+      <h1 className="text-2xl text-primary">Admin approval required</h1>
+      {!loaded ? null : req?.status === "pending" ? (
+        <p className="text-sm text-muted-foreground">Your request for admin access ({email}) is pending approval from an existing admin.</p>
+      ) : req?.status === "rejected" ? (
+        <p className="text-sm text-muted-foreground">Your request for admin access was not approved.</p>
+      ) : (
+        <>
+          <p className="text-sm text-muted-foreground">New accounts must be approved by an existing admin before they can write or publish articles.</p>
+          <button className={btn} disabled={busy} onClick={submitRequest}>{busy ? "Sending..." : "Request admin access"}</button>
+        </>
+      )}
+      {msg && <p className="text-sm text-muted-foreground">{msg}</p>}
+      <div><button className="text-sm underline" onClick={() => supabase.auth.signOut()}>Sign out</button></div>
     </div>
   );
 }
@@ -76,12 +113,13 @@ function SignIn() {
   return (
     <form onSubmit={submit} className="mx-auto max-w-sm space-y-4 rounded-2xl border border-border bg-card p-8">
       <h1 className="text-2xl text-primary">{mode === "in" ? "Sign in to write" : "Create owner account"}</h1>
+      {mode === "up" && <p className="text-xs text-muted-foreground">New accounts require approval from an existing admin.</p>}
       <input className={input} type="email" required placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} />
       <input className={input} type="password" required minLength={8} placeholder="Password" value={password} onChange={(e) => setPassword(e.target.value)} />
       <button className={btn + " w-full"}>{mode === "in" ? "Sign in" : "Create account"}</button>
       {msg && <p className="text-sm text-muted-foreground">{msg}</p>}
       <button type="button" className="text-sm underline" onClick={() => setMode(mode === "in" ? "up" : "in")}>
-        {mode === "in" ? "First time? Create the owner account" : "Have an account? Sign in"}
+        {mode === "in" ? "Need an account? Request admin access" : "Have an account? Sign in"}
       </button>
     </form>
   );
@@ -89,15 +127,57 @@ function SignIn() {
 
 function Editor({ email }: { email: string }) {
   const [posts, setPosts] = useState<Post[]>([]);
+  const [requests, setRequests] = useState<AdminRequest[]>([]);
   const [draft, setDraft] = useState<Post>(empty);
   const [msg, setMsg] = useState("");
   const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
 
   async function load() {
-    const { data } = await supabase.from("posts").select("id, slug, title, excerpt, body, published, published_at").order("created_at", { ascending: false });
-    setPosts((data as Post[]) ?? []);
+    const [pRes, rRes] = await Promise.all([
+      supabase.from("posts").select("id, slug, title, excerpt, body, published, published_at").order("created_at", { ascending: false }),
+      supabase.from("admin_requests").select("id, user_id, email, status, created_at").eq("status", "pending").order("created_at", { ascending: true }),
+    ]);
+    setPosts((pRes.data as Post[]) ?? []);
+    setRequests((rRes.data as AdminRequest[]) ?? []);
   }
   useEffect(() => { load(); }, []);
+
+  async function handleMediaUpload(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    if (!file.type.startsWith("image/") && !file.type.startsWith("video/")) {
+      setMsg("Please choose an image or video file."); return;
+    }
+    if (file.size > 50 * 1024 * 1024) {
+      setMsg("File must be 50 MB or smaller."); return;
+    }
+    setUploading(true); setMsg("");
+    const cleanName = file.name.replace(/[^a-zA-Z0-9._-]/g, "-");
+    const path = `${Date.now()}-${cleanName}`;
+    const { error } = await supabase.storage.from("blog-media").upload(path, file, { contentType: file.type });
+    setUploading(false);
+    if (error) { setMsg(error.message); return; }
+    const mediaUrl = `/api/public/blog-media?path=${encodeURIComponent(path)}`;
+    const label = file.name.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ");
+    const tag = file.type.startsWith("video/") ? `[video:${label}](${mediaUrl})` : `![${label}](${mediaUrl})`;
+    setDraft((prev) => ({ ...prev, body: prev.body ? `${prev.body.trimEnd()}\n\n${tag}\n` : `${tag}\n` }));
+    setMsg("Uploaded and inserted into your article.");
+  }
+
+  async function approveRequest(id: string) {
+    const { error } = await supabase.rpc("approve_admin_request", { _request_id: id });
+    if (error) { setMsg(error.message); return; }
+    load();
+  }
+
+  async function rejectRequest(id: string) {
+    const { error } = await supabase.from("admin_requests").update({ status: "rejected", reviewed_at: new Date().toISOString() }).eq("id", id);
+    if (error) { setMsg(error.message); return; }
+    load();
+  }
 
   async function save(publish: boolean) {
     setSaving(true); setMsg("");
@@ -130,14 +210,37 @@ function Editor({ email }: { email: string }) {
         <input className={input} placeholder="Title" value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} />
         <input className={input} placeholder={`Link name (optional) — ${slugify(draft.title) || "auto-from-title"}`} value={draft.slug} onChange={(e) => setDraft({ ...draft, slug: slugify(e.target.value) })} />
         <textarea className={input} rows={2} placeholder="Short summary (shown in the list and LinkedIn previews)" value={draft.excerpt} onChange={(e) => setDraft({ ...draft, excerpt: e.target.value })} />
-        <textarea className={input} rows={14} placeholder="Article text. Leave a blank line between paragraphs." value={draft.body} onChange={(e) => setDraft({ ...draft, body: e.target.value })} />
+        <textarea className={input} rows={14} placeholder="Article text. Leave a blank line between paragraphs. Use the button below to insert photos or videos." value={draft.body} onChange={(e) => setDraft({ ...draft, body: e.target.value })} />
         <div className="flex flex-wrap gap-3">
           <button className={btn} disabled={saving || !draft.title} onClick={() => save(true)}>Publish</button>
           <button className="rounded-full border border-border px-5 py-2 text-sm" disabled={saving || !draft.title} onClick={() => save(false)}>Save draft</button>
+          <input ref={fileRef} type="file" accept="image/*,video/*" className="hidden" onChange={handleMediaUpload} />
+          <button type="button" className="inline-flex items-center gap-1.5 rounded-full border border-border px-4 py-2 text-sm" disabled={uploading} onClick={() => fileRef.current?.click()}>
+            <ImagePlus className="h-4 w-4" /> {uploading ? "Uploading..." : "Add photo or video"}
+          </button>
           {draft.id && <button className="text-sm underline" onClick={() => setDraft(empty)}>Cancel</button>}
         </div>
         {msg && <p className="break-all text-sm text-muted-foreground">{msg}</p>}
       </div>
+      {requests.length > 0 && (
+        <div className="space-y-3 rounded-2xl border border-border bg-card p-6">
+          <h2 className="text-lg text-primary">Pending admin requests</h2>
+          <ul className="divide-y divide-border">
+            {requests.map((r) => (
+              <li key={r.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                <div>
+                  <p className="text-sm font-medium text-foreground">{r.email}</p>
+                  <p className="text-xs text-muted-foreground">Requested {formatDate(r.created_at)}</p>
+                </div>
+                <div className="flex gap-3 text-sm">
+                  <button className={btn} onClick={() => approveRequest(r.id)}>Approve</button>
+                  <button className="rounded-full border border-border px-4 py-2 text-sm" onClick={() => rejectRequest(r.id)}>Reject</button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       <ul className="divide-y divide-border rounded-2xl border border-border bg-card">
         {posts.length === 0 && <li className="p-6 text-sm text-muted-foreground">No articles yet.</li>}
         {posts.map((p) => (

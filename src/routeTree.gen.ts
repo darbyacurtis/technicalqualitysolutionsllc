@@ -14,6 +14,7 @@ import { Route as AdminRouteImport } from './routes/admin'
 import { Route as CannabisRouteImport } from './routes/cannabis'
 import { Route as BlogIndexRouteImport } from './routes/blog.index'
 import { Route as BlogSlugRouteImport } from './routes/blog.$slug'
+import { Route as ApiPublicBlogMediaRouteImport } from './routes/api/public/blog-media'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -40,6 +41,11 @@ const BlogSlugRoute = BlogSlugRouteImport.update({
   path: '/blog/$slug',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicBlogMediaRoute = ApiPublicBlogMediaRouteImport.update({
+  id: '/api/public/blog-media',
+  path: '/api/public/blog-media',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -47,6 +53,7 @@ export interface FileRoutesByFullPath {
   '/cannabis': typeof CannabisRoute
   '/blog/$slug': typeof BlogSlugRoute
   '/blog/': typeof BlogIndexRoute
+  '/api/public/blog-media': typeof ApiPublicBlogMediaRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -54,6 +61,7 @@ export interface FileRoutesByTo {
   '/cannabis': typeof CannabisRoute
   '/blog/$slug': typeof BlogSlugRoute
   '/blog': typeof BlogIndexRoute
+  '/api/public/blog-media': typeof ApiPublicBlogMediaRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -62,13 +70,33 @@ export interface FileRoutesById {
   '/cannabis': typeof CannabisRoute
   '/blog/$slug': typeof BlogSlugRoute
   '/blog/': typeof BlogIndexRoute
+  '/api/public/blog-media': typeof ApiPublicBlogMediaRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/admin' | '/cannabis' | '/blog/$slug' | '/blog/'
+  fullPaths:
+    | '/'
+    | '/admin'
+    | '/cannabis'
+    | '/blog/$slug'
+    | '/blog/'
+    | '/api/public/blog-media'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/admin' | '/cannabis' | '/blog/$slug' | '/blog'
-  id: '__root__' | '/' | '/admin' | '/cannabis' | '/blog/$slug' | '/blog/'
+  to:
+    | '/'
+    | '/admin'
+    | '/cannabis'
+    | '/blog/$slug'
+    | '/blog'
+    | '/api/public/blog-media'
+  id:
+    | '__root__'
+    | '/'
+    | '/admin'
+    | '/cannabis'
+    | '/blog/$slug'
+    | '/blog/'
+    | '/api/public/blog-media'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -77,6 +105,7 @@ export interface RootRouteChildren {
   CannabisRoute: typeof CannabisRoute
   BlogSlugRoute: typeof BlogSlugRoute
   BlogIndexRoute: typeof BlogIndexRoute
+  ApiPublicBlogMediaRoute: typeof ApiPublicBlogMediaRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -116,6 +145,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof BlogSlugRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/blog-media': {
+      id: '/api/public/blog-media'
+      path: '/api/public/blog-media'
+      fullPath: '/api/public/blog-media'
+      preLoaderRoute: typeof ApiPublicBlogMediaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -125,6 +161,7 @@ const rootRouteChildren: RootRouteChildren = {
   CannabisRoute: CannabisRoute,
   BlogSlugRoute: BlogSlugRoute,
   BlogIndexRoute: BlogIndexRoute,
+  ApiPublicBlogMediaRoute: ApiPublicBlogMediaRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

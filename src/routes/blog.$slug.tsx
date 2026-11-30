@@ -2,7 +2,7 @@ import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
 import { Nav, Footer } from "@/components/site-chrome";
 import { getPublishedPost } from "@/lib/posts.functions";
-import { formatDate, toParagraphs } from "@/lib/blog-format";
+import { formatDate, parseBodyBlocks } from "@/lib/blog-format";
 
 export const Route = createFileRoute("/blog/$slug")({
   loader: async ({ params }) => {
@@ -49,7 +49,25 @@ function PostPage() {
         <p className="mt-8 text-xs uppercase tracking-wider text-muted-foreground">{formatDate(post.published_at)}</p>
         <h1 className="mt-2 text-4xl text-primary md:text-5xl">{post.title}</h1>
         <div className="mt-10 space-y-5 text-lg leading-relaxed text-foreground">
-          {toParagraphs(post.body).map((para, i) => <p key={i}>{para}</p>)}
+          {parseBodyBlocks(post.body).map((block, i) => {
+            if (block.type === "image") {
+              return (
+                <figure key={i} className="my-8">
+                  <img src={block.url} alt={block.alt || post.title} className="w-full rounded-2xl border border-border object-cover" loading="lazy" />
+                  {block.alt && <figcaption className="mt-2 text-center text-sm text-muted-foreground">{block.alt}</figcaption>}
+                </figure>
+              );
+            }
+            if (block.type === "video") {
+              return (
+                <figure key={i} className="my-8">
+                  <video src={block.url} controls playsInline className="w-full rounded-2xl border border-border bg-foreground/5" />
+                  {block.alt && <figcaption className="mt-2 text-center text-sm text-muted-foreground">{block.alt}</figcaption>}
+                </figure>
+              );
+            }
+            return <p key={i}>{block.text}</p>;
+          })}
         </div>
       </article>
       <Footer />
