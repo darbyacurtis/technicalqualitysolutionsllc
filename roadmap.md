@@ -2,3 +2,6 @@
 - [x] Blog stored in Lovable Cloud with private writing page
 - [x] Security package update
 - [x] Fix Nitro renderer-template parsing failure and verify the website loads
+- [x] Remove Cannabis from the header
+- [x] Diagnose blog loading: preview opens correctly; live site still serves the older version without the blog
+- [ ] Publish the updated website to make /blog available on the live site (requires user publishing)

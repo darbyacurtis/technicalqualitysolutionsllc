@@ -16,7 +16,6 @@ export function Nav() {
         <nav className="hidden items-center gap-7 text-sm text-muted-foreground md:flex">
           <Link to="/" hash="services" className="hover:text-foreground">Services</Link>
           <Link to="/" hash="approach" className="hover:text-foreground">Our Approach</Link>
-          <Link to="/cannabis" className="hover:text-foreground" activeProps={{ className: "text-foreground" }}>Cannabis</Link>
           <Link to="/blog" className="hover:text-foreground" activeProps={{ className: "text-foreground" }}>Blog</Link>
           <Link to="/" hash="book" className="hover:text-foreground">Contact Us</Link>
         </nav>
